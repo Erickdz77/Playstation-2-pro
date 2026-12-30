@@ -595,10 +595,10 @@ index bb78a9e..029a8e1 100644
              }.getOrDefault(HomeSort.Title)
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
 new file mode 100644
-index 0000000..e08578d
+index 0000000..58c9a79
 --- /dev/null
 +++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,357 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.armsx2.ui.home
 +
@@ -631,6 +631,19 @@ index 0000000..e08578d
 +import androidx.compose.ui.unit.dp
 +import androidx.compose.ui.unit.sp
 +import com.armsx2.EnglishTitles
++import com.armsx2.navigation.UiNavigator
++import com.armsx2.navigation.AppRoute
++import androidx.compose.material3.Icon
++import com.armsx2.runtime.MainActivityRuntime
++import androidx.core.content.edit
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.material3.TextButton
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.AlertDialog
++import androidx.compose.foundation.Canvas
 +import com.armsx2.GameInfo
 +import com.armsx2.R
 +import com.armsx2.ui.theme.LibraryBackgroundColorPreferences as Colors
@@ -639,7 +652,74 @@ index 0000000..e08578d
 +import java.util.Locale
 +import kotlinx.coroutines.delay
 +
-+private val categories = listOf("◎" to "Jogos", "↺" to "Recentes", "✦" to "Ajustes")
++private const val USER = 0
++private const val GAMES = 1
++private const val RECENT = 2
++private const val TROPHIES = 3
++private const val SETTINGS = 4
++private val categories = listOf("" to "Usuário", "" to "Jogos", "↺" to "Recentes", "" to "Troféus", "✦" to "Ajustes")
++
++/** Perfis locais: nome e cor de fundo. Saves e memory cards continuam compartilhados. */
++private object Users {
++    private val prefs get() = MainActivityRuntime.prefs
++    fun all(): List<String> = prefs.getString("xmb.users", null)?.split("\n")?.filter { it.isNotBlank() }
++        .orEmpty().ifEmpty { listOf("Jogador 1") }
++    fun current(): String = prefs.getString("xmb.user", null)?.takeIf { it in all() } ?: all().first()
++    fun select(name: String) {
++        prefs.edit { putString("xmb.user", name) }
++        Colors.setRgbCycle(false)
++        val color = prefs.getInt("xmb.color.$name", 0)
++        if (color == 0) Colors.reset() else Colors.set(color)
++    }
++    fun add(name: String) {
++        val clean = name.replace("\n", " ").trim().take(20)
++        if (clean.isEmpty()) return
++        if (clean !in all()) prefs.edit { putString("xmb.users", (all() + clean).joinToString("\n")) }
++        select(clean)
++    }
++    fun removeCurrent() {
++        val name = current()
++        val rest = all() - name
++        if (rest.isEmpty()) return
++        prefs.edit { putString("xmb.users", rest.joinToString("\n")); remove("xmb.color.$name") }
++        select(rest.first())
++    }
++    fun saveColor(argb: Int) { prefs.edit { putInt("xmb.color.${current()}", argb) } }
++}
++
++/** Ícone de controle, desenho próprio. */
++@Composable
++private fun GamepadIcon(size: Dp) {
++    Canvas(Modifier.size(size)) {
++        val w = this.size.width
++        val body = Path().apply {
++            moveTo(w * .28f, w * .27f)
++            lineTo(w * .72f, w * .27f)
++            cubicTo(w * .92f, w * .27f, w * 1.02f, w * .78f, w * .86f, w * .80f)
++            cubicTo(w * .75f, w * .81f, w * .70f, w * .62f, w * .60f, w * .62f)
++            lineTo(w * .40f, w * .62f)
++            cubicTo(w * .30f, w * .62f, w * .25f, w * .81f, w * .14f, w * .80f)
++            cubicTo(w * -.02f, w * .78f, w * .08f, w * .27f, w * .28f, w * .27f)
++            close()
++        }
++        drawPath(body, Color.White)
++        val hole = Color(0xFF12306E)
++        drawRect(hole, Offset(w * .21f, w * .42f), Size(w * .18f, w * .055f))
++        drawRect(hole, Offset(w * .2725f, w * .3575f), Size(w * .055f, w * .18f))
++        drawCircle(hole, w * .038f, Offset(w * .66f, w * .47f))
++        drawCircle(hole, w * .038f, Offset(w * .76f, w * .40f))
++    }
++}
++
++/** Ícone de usuário, desenho próprio. */
++@Composable
++private fun UserIcon(size: Dp) {
++    Canvas(Modifier.size(size)) {
++        val w = this.size.width
++        drawCircle(Color.White, w * .2f, Offset(w * .5f, w * .3f))
++        drawArc(Color.White, 180f, 180f, true, Offset(w * .14f, w * .56f), Size(w * .72f, w * .66f))
++    }
++}
 +
 +private class XmbItem(
 +    val title: String,
@@ -656,6 +736,7 @@ index 0000000..e08578d
 +private fun applyColor(argb: Int) {
 +    Colors.setRgbCycle(false)
 +    if (argb == 0) Colors.reset() else Colors.set(argb)
++    Users.saveColor(argb)
 +}
 +
 +private fun colorItems(done: () -> Unit): List<XmbItem> = buildList {
@@ -678,7 +759,11 @@ index 0000000..e08578d
 +    onGameMenu: (GameInfo) -> Unit,
 +    modifier: Modifier = Modifier,
 +) {
-+    var category by rememberSaveable { mutableIntStateOf(0) }
++    var category by rememberSaveable { mutableIntStateOf(GAMES) }
++    var userVersion by remember { mutableIntStateOf(0) }
++    var creating by remember { mutableStateOf(false) }
++    val users = remember(userVersion) { Users.all() }
++    val user = remember(userVersion) { Users.current() }
 +    var otherIndex by rememberSaveable { mutableIntStateOf(0) }
 +    val english = EnglishTitles.enabled.value
 +    var picking by rememberSaveable { mutableStateOf(false) }
@@ -696,12 +781,23 @@ index 0000000..e08578d
 +    ) { viewModel.launch(game) }
 +
 +    val items: List<XmbItem> = when (category) {
-+        0 -> state.visibleGames.map(::gameItem)
-+        1 -> state.recentGames.map(::gameItem)
++        USER -> users.map { name ->
++            XmbItem(name, if (name == user) "Em uso" else "") { Users.select(name); userVersion++ }
++        } + listOfNotNull(
++            XmbItem("Criar usuário", "") { creating = true },
++            if (users.size > 1) XmbItem("Remover usuário atual", user) { Users.removeCurrent(); userVersion++ } else null,
++        )
++        GAMES -> state.visibleGames.map(::gameItem)
++        RECENT -> state.recentGames.map(::gameItem)
++        TROPHIES -> listOf(
++            XmbItem("Minhas conquistas", "RetroAchievements: entrar e ver troféus") {
++                UiNavigator.navigate(AppRoute.Achievements)
++            },
++        )
 +        else -> if (picking) colorItems { picking = false } else listOf(
 +            XmbItem("Cor do fundo", "Escolher a cor do tema") { picking = true; otherIndex = 0 },
 +            XmbItem("Menu do emulador", "Pastas, BIOS, controles e gráficos") { onOpenMenu() },
-+            XmbItem("Pesquisar jogo", state.query) { category = 0; onSearch() },
++            XmbItem("Pesquisar jogo", state.query) { category = GAMES; onSearch() },
 +            XmbItem("Atualizar biblioteca", "Procurar jogos novos") { viewModel.refresh() },
 +            XmbItem("Trocar visual", "Voltar para grade, lista ou estante") { viewModel.toggleLayout() },
 +        )
@@ -709,11 +805,11 @@ index 0000000..e08578d
 +        listOf(XmbItem("Nenhum jogo", "Toque para abrir o menu e escolher a pasta") { onOpenMenu() })
 +    }
 +
-+    val selected = (if (category == 0) state.selectedIndex else otherIndex).coerceIn(0, items.lastIndex)
++    val selected = (if (category == GAMES) state.selectedIndex else otherIndex).coerceIn(0, items.lastIndex)
 +
 +    fun select(index: Int) {
 +        val target = index.coerceIn(0, items.lastIndex)
-+        if (category == 0) viewModel.setSelection(target) else otherIndex = target
++        if (category == GAMES) viewModel.setSelection(target) else otherIndex = target
 +    }
 +
 +    fun changeCategory(delta: Int) {
@@ -745,6 +841,17 @@ index 0000000..e08578d
 +    val listState = rememberLazyListState()
 +    LaunchedEffect(category, selected) { listState.animateScrollToItem(selected) }
 +
++    if (creating) {
++        var name by remember { mutableStateOf("") }
++        AlertDialog(
++            onDismissRequest = { creating = false },
++            title = { Text("Novo usuário") },
++            text = { OutlinedTextField(value = name, onValueChange = { name = it.take(20) }, singleLine = true) },
++            confirmButton = { TextButton(onClick = { Users.add(name); userVersion++; creating = false }) { Text("Criar") } },
++            dismissButton = { TextButton(onClick = { creating = false }) { Text("Cancelar") } },
++        )
++    }
++
 +    BoxWithConstraints(
 +        modifier
 +            .fillMaxSize()
@@ -760,7 +867,7 @@ index 0000000..e08578d
 +                ) { _, amount -> total += amount }
 +            },
 +    ) {
-+        Text(clock, color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 24.dp))
++        Text("$user   $clock", color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 24.dp))
 +        Image(
 +            painterResource(R.drawable.ps2pro_logo),
 +            contentDescription = "PS2 PRO",
@@ -786,7 +893,20 @@ index 0000000..e08578d
 +                            .clickable { category = index; otherIndex = 0; picking = false },
 +                        horizontalAlignment = Alignment.CenterHorizontally,
 +                    ) {
-+                        Text(icon, color = Color.White, fontSize = if (active) 44.sp else 30.sp)
++                        Box(Modifier.height(54.dp), contentAlignment = Alignment.Center) {
++                            val size = if (active) 52.dp else 34.dp
++                            when (index) {
++                                USER -> UserIcon(size)
++                                GAMES -> GamepadIcon(size)
++                                TROPHIES -> Icon(
++                                    painterResource(R.drawable.ic_trophy),
++                                    contentDescription = null,
++                                    tint = Color.White,
++                                    modifier = Modifier.size(size),
++                                )
++                                else -> Text(icon, color = Color.White, fontSize = if (active) 44.sp else 30.sp)
++                            }
++                        }
 +                        Text(name, color = Color.White, fontSize = 13.sp)
 +                    }
 +                }
