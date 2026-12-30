@@ -609,10 +609,10 @@ index bb78a9e..029a8e1 100644
              }.getOrDefault(HomeSort.Title)
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
 new file mode 100644
-index 0000000..58c9a79
+index 0000000..01f4fca
 --- /dev/null
 +++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
-@@ -0,0 +1,357 @@
+@@ -0,0 +1,345 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.armsx2.ui.home
 +
@@ -654,9 +654,6 @@ index 0000000..58c9a79
 +import androidx.compose.ui.graphics.Path
 +import androidx.compose.ui.geometry.Size
 +import androidx.compose.ui.geometry.Offset
-+import androidx.compose.material3.TextButton
-+import androidx.compose.material3.OutlinedTextField
-+import androidx.compose.material3.AlertDialog
 +import androidx.compose.foundation.Canvas
 +import com.armsx2.GameInfo
 +import com.armsx2.R
@@ -775,7 +772,6 @@ index 0000000..58c9a79
 +) {
 +    var category by rememberSaveable { mutableIntStateOf(GAMES) }
 +    var userVersion by remember { mutableIntStateOf(0) }
-+    var creating by remember { mutableStateOf(false) }
 +    val users = remember(userVersion) { Users.all() }
 +    val user = remember(userVersion) { Users.current() }
 +    var otherIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -798,7 +794,10 @@ index 0000000..58c9a79
 +        USER -> users.map { name ->
 +            XmbItem(name, if (name == user) "Em uso" else "") { Users.select(name); userVersion++ }
 +        } + listOfNotNull(
-+            XmbItem("Criar usuário", "") { creating = true },
++            XmbItem("Criar usuário", "") {
++                // Teclado do próprio app: funciona com toque e com controle.
++                LibraryKeyboard.open("", placeholder = "Nome do usuário", onDone = { Users.add(it); userVersion++ })
++            },
 +            if (users.size > 1) XmbItem("Remover usuário atual", user) { Users.removeCurrent(); userVersion++ } else null,
 +        )
 +        GAMES -> state.visibleGames.map(::gameItem)
@@ -854,17 +853,6 @@ index 0000000..58c9a79
 +
 +    val listState = rememberLazyListState()
 +    LaunchedEffect(category, selected) { listState.animateScrollToItem(selected) }
-+
-+    if (creating) {
-+        var name by remember { mutableStateOf("") }
-+        AlertDialog(
-+            onDismissRequest = { creating = false },
-+            title = { Text("Novo usuário") },
-+            text = { OutlinedTextField(value = name, onValueChange = { name = it.take(20) }, singleLine = true) },
-+            confirmButton = { TextButton(onClick = { Users.add(name); userVersion++; creating = false }) { Text("Criar") } },
-+            dismissButton = { TextButton(onClick = { creating = false }) { Text("Cancelar") } },
-+        )
-+    }
 +
 +    BoxWithConstraints(
 +        modifier
