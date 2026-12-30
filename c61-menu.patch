@@ -558,16 +558,17 @@ index bb78a9e..029a8e1 100644
              }.getOrDefault(HomeSort.Title)
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
 new file mode 100644
-index 0000000..09e32d0
+index 0000000..e08578d
 --- /dev/null
 +++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,237 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.armsx2.ui.home
 +
 +import androidx.compose.animation.core.animateDpAsState
 +import androidx.compose.animation.core.animateFloatAsState
 +import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.Image
 +import androidx.compose.foundation.background
 +import androidx.compose.foundation.clickable
 +import androidx.compose.foundation.combinedClickable
@@ -586,12 +587,15 @@ index 0000000..09e32d0
 +import androidx.compose.ui.draw.clip
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.res.painterResource
 +import androidx.compose.ui.text.font.FontWeight
 +import androidx.compose.ui.text.style.TextOverflow
 +import androidx.compose.ui.unit.dp
 +import androidx.compose.ui.unit.sp
 +import com.armsx2.EnglishTitles
 +import com.armsx2.GameInfo
++import com.armsx2.R
 +import com.armsx2.ui.theme.LibraryBackgroundColorPreferences as Colors
 +import java.text.SimpleDateFormat
 +import java.util.Date
@@ -720,6 +724,14 @@ index 0000000..09e32d0
 +            },
 +    ) {
 +        Text(clock, color = Color.White, fontSize = 14.sp, modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 24.dp))
++        Image(
++            painterResource(R.drawable.ps2pro_logo),
++            contentDescription = "PS2 PRO",
++            modifier = Modifier.align(Alignment.BottomEnd)
++                .padding(end = maxWidth * 0.06f, bottom = maxHeight * 0.12f)
++                .width(maxWidth * 0.26f),
++            contentScale = ContentScale.FillWidth,
++        )
 +        val slot = 92.dp
 +        val anchor = maxWidth * 0.12f
 +        val shift by animateDpAsState(anchor - slot * category, label = "categoria")
@@ -1684,6 +1696,75 @@ ztV)u~-e0cQp6`GMc7gyv3jhLSEH|5N;CS@vGi%p-tw*w5!9V$|14i;LK2!y-ZjO2y
 zX_e-3RT5y0@$diNTqPD<6J!nc|J_`p&iv27SH=7f5dTN-|4ZQinYjO>_rD|g-vR$0
 zL;cU1|6AaHW1_#``=5#Xect{C_}`i6zXLv7U-ZXE``ypxpHHst!5<F&bg<kvBIEx6
 DR^o59
+
+diff --git a/platforms/android/app/src/main/res/drawable-nodpi/ps2pro_logo.png b/platforms/android/app/src/main/res/drawable-nodpi/ps2pro_logo.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..98ae709f038dd6c2f35b38eb6b683e72b17fc9cc
+GIT binary patch
+literal 3243
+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
+
+literal 0
+HcmV?d00001
 
 diff --git a/platforms/android/app/src/main/res/drawable/savetowerforeground.png b/platforms/android/app/src/main/res/drawable/savetowerforeground.png
 index cd9f3eb2e0651980e09cc5fe654f2078735633a1..a83e1ad1bedde7ab3c322a8be23d70db3426c3f5 100644
