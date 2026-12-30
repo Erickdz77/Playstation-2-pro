@@ -35,7 +35,7 @@ jobs:
         run: |
           python3 app/src/main/cpp/3rdparty/shaderc/utils/git-sync-deps
           ./gradlew :app:assembleGithubRelease --stacktrace \
-            -Parmsx2.applicationId=com.armsx2.c61 "-Parmsx2.appLabel=C61 PS2"
+            -Parmsx2.applicationId=com.armsx2.c61 "-Parmsx2.appLabel=PS2 PRO"
       - uses: actions/upload-artifact@v4
         with:
           name: C61-PS2-apk
