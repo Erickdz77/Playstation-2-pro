@@ -1,1 +1,43 @@
+name: Gerar APK C61
+on: workflow_dispatch
 
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ARMSX2/ARMSX2
+          ref: dd307bf4df3104c75c2284c8757307f560555026
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          path: meu
+      - run: git apply meu/c61-menu.patch
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: yes | sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" >/dev/null || true
+      - run: rustup target add aarch64-linux-android
+      # Mantem a mesma assinatura entre builds, para atualizar sem desinstalar
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: c61-keystore
+      - run: |
+          mkdir -p ~/.android
+          test -f ~/.android/debug.keystore || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+      - working-directory: platforms/android
+        run: |
+          python3 app/src/main/cpp/3rdparty/shaderc/utils/git-sync-deps
+          ./gradlew :app:assembleGithubRelease --stacktrace \
+            -Parmsx2.applicationId=com.armsx2.c61 "-Parmsx2.appLabel=C61 PS2"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: C61-PS2-apk
+          path: platforms/android/app/build/outputs/apk/github/release/*.apk
+          if-no-files-found: error
