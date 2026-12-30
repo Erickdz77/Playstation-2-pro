@@ -1,0 +1,329 @@
+diff --git a/platforms/android/app/build.gradle.kts b/platforms/android/app/build.gradle.kts
+index ff2e39d..55fe68e 100644
+--- a/platforms/android/app/build.gradle.kts
++++ b/platforms/android/app/build.gradle.kts
+@@ -367,7 +367,7 @@ android {
+             // In-app GitHub-release updater. Github flavor only — Play forbids self-updating,
+             // so the real updater + REQUEST_INSTALL_PACKAGES live in src/github and this stays
+             // false for play (which uses the src/play no-op stub).
+-            buildConfigField("boolean", "IN_APP_UPDATER", "true")
++            buildConfigField("boolean", "IN_APP_UPDATER", "false")
+             // LSFG frame generation is in both flavours. Its code comes from Eden and lsfg-vk
+             // (GPL-3.0-or-later) and DXVK (zlib); nothing from a "No Play Store" app. It runs only
+             // on the Lossless.dll the user imports from their own copy, so nothing of Lossless
+diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
+index ffdace0..2762224 100644
+--- a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
++++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
+@@ -368,7 +368,16 @@ fun HomeScreen(
+             }
+         },
+     ) {
+-        BoxWithConstraints(modifier.fillMaxSize()) {
++        if (state.layout == LibraryLayout.Xmb) {
++            XmbHome(
++                state = state,
++                viewModel = viewModel,
++                onOpenMenu = onOpenMenu,
++                onSearch = { LibraryKeyboard.open(viewModel.state.value.query, viewModel::setQuery, searchPlaceholder) },
++                onGameMenu = { menuGame = it },
++                modifier = modifier,
++            )
++        } else BoxWithConstraints(modifier.fillMaxSize()) {
+             val compact = maxWidth < 600.dp
+             // Adaptive cells alone give a tablet MORE columns rather than BIGGER art, so scale the
+             // cell width. Bigger cells mean bigger covers and fewer, better-spaced columns. Opt-in:
+@@ -540,6 +549,7 @@ fun HomeScreen(
+                                 LibraryLayout.Grid -> "☷"
+                                 LibraryLayout.List -> "▦"
+                                 LibraryLayout.Shelf -> "▤"
++                                LibraryLayout.Xmb -> "✚"
+                             },
+                             str("games.toolbar.rows"),
+                             viewModel::toggleLayout,
+@@ -2180,7 +2190,7 @@ private fun showsMemcardCover(game: GameInfo): Boolean {
+ }
+ 
+ @Composable
+-private fun GameCover(
++internal fun GameCover(
+     game: GameInfo,
+     modifier: Modifier = Modifier,
+     cornerRadius: Dp = 12.dp,
+@@ -2325,6 +2335,11 @@ object HomeInputController {
+     private var gamesPerRow: () -> Int = { 1 }
+     val scrollVelocity = mutableFloatStateOf(0f)
+ 
++    /** Registrados pelo menu em cruz (XmbHome) enquanto ele está na tela. */
++    var xmbMove: ((Int, Int) -> Unit)? = null
++    var xmbConfirm: (() -> Unit)? = null
++    var xmbMenu: (() -> Unit)? = null
++
+     // Three vertical zones stacked above the cover grid. The grid itself is
+     // data-driven (owner.selectedIndex); the Recently-Played row and the top toolbar
+     // (refresh / sort / layout / 2D-3D / background + the leading menu button) sit
+@@ -2421,6 +2436,11 @@ object HomeInputController {
+         // The press that switched from touch to the pad shows where the selection is: nothing was
+         // highlighted until now, so moving it would start from a spot nobody could see.
+         if (com.armsx2.ui.common.PadInput.justActivated) return true
++        xmbMove?.let {
++            it(dx, dy)
++            com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.NAV)
++            return true
++        }
+         // Snapshot the highlight so we blip the nav sound only when it actually moves (not when a
+         // press runs into an edge).
+         val beforeZone = zone.value
+@@ -2515,6 +2535,10 @@ object HomeInputController {
+         // was never highlighted.
+         if (com.armsx2.ui.common.PadInput.justActivated) return true
+         com.armsx2.MenuSfx.play(com.armsx2.MenuSfx.Event.SELECT)
++        xmbConfirm?.let {
++            it()
++            return true
++        }
+         when (zone.value) {
+             HomeZone.Toolbar -> toolbarActions.getOrNull(toolbarIndex.intValue)?.invoke()
+             HomeZone.Search -> searchConfirm?.invoke()
+@@ -2533,6 +2557,10 @@ object HomeInputController {
+      *  BIOS, pin to launcher, hide, drop from Recents, play) from anyone without a touchscreen.
+      *  Settings is still one press away, as the second row. */
+     fun openSelectedGameMenu(): Boolean {
++        xmbMenu?.let {
++            it()
++            return true
++        }
+         val game = owner?.selectedGame() ?: return false
+         val open = openGameMenu ?: return false
+         open(game)
+diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeViewModel.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeViewModel.kt
+index bb78a9e..029a8e1 100644
+--- a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeViewModel.kt
++++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeViewModel.kt
+@@ -15,7 +15,7 @@ import androidx.core.content.edit
+ 
+ enum class HomeSort { Title, RecentlyPlayed, Compatibility }
+ 
+-enum class LibraryLayout { Grid, List, Shelf }
++enum class LibraryLayout { Grid, List, Shelf, Xmb }
+ 
+ data class HomeUiState(
+     val allGames: List<GameInfo> = emptyList(),
+@@ -23,7 +23,7 @@ data class HomeUiState(
+     val recentGames: List<GameInfo> = emptyList(),
+     val query: String = "",
+     val sort: HomeSort = HomeSort.Title,
+-    val layout: LibraryLayout = LibraryLayout.Grid,
++    val layout: LibraryLayout = LibraryLayout.Xmb,
+     /** Category the LIST layout is filtered to, or null for everything. Only List uses it —
+      *  Grid and Shelf show categories as their own sections instead, the way Recently Played
+      *  works, so filtering the whole library there would hide the sections it is made of. */
+@@ -52,9 +52,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
+             val cached = repository.loadCached()
+             val layout = runCatching {
+                 LibraryLayout.valueOf(
+-                    MainActivityRuntime.prefs.getString(LayoutPreference, LibraryLayout.Grid.name) ?: LibraryLayout.Grid.name,
++                    MainActivityRuntime.prefs.getString(LayoutPreference, LibraryLayout.Xmb.name) ?: LibraryLayout.Xmb.name,
+                 )
+-            }.getOrDefault(LibraryLayout.Grid)
++            }.getOrDefault(LibraryLayout.Xmb)
+             val sort = runCatching {
+                 HomeSort.valueOf(MainActivityRuntime.prefs.getString(SortPreference, HomeSort.Title.name) ?: HomeSort.Title.name)
+             }.getOrDefault(HomeSort.Title)
+diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
+new file mode 100644
+index 0000000..3f12672
+--- /dev/null
++++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
+@@ -0,0 +1,191 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++package com.armsx2.ui.home
++
++import androidx.compose.animation.core.animateDpAsState
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.foundation.ExperimentalFoundationApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.combinedClickable
++import androidx.compose.foundation.gestures.detectHorizontalDragGestures
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.itemsIndexed
++import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material3.Text
++import androidx.compose.runtime.*
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.armsx2.EnglishTitles
++import com.armsx2.GameInfo
++
++private val categories = listOf("◎" to "Jogos", "↺" to "Recentes", "✦" to "Ajustes")
++
++private class XmbItem(
++    val title: String,
++    val subtitle: String,
++    val game: GameInfo? = null,
++    val action: () -> Unit,
++)
++
++/** Menu inicial em cruz: categorias na horizontal, itens na vertical, sobre o fundo de ondas. */
++@OptIn(ExperimentalFoundationApi::class)
++@Composable
++internal fun XmbHome(
++    state: HomeUiState,
++    viewModel: HomeViewModel,
++    onOpenMenu: () -> Unit,
++    onSearch: () -> Unit,
++    onGameMenu: (GameInfo) -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    var category by rememberSaveable { mutableIntStateOf(0) }
++    var otherIndex by rememberSaveable { mutableIntStateOf(0) }
++    val english = EnglishTitles.enabled.value
++
++    fun gameItem(game: GameInfo) = XmbItem(
++        game.displayTitle(english),
++        listOfNotNull(game.serial, game.extension.ifEmpty { null }).joinToString("  "),
++        game,
++    ) { viewModel.launch(game) }
++
++    val items: List<XmbItem> = when (category) {
++        0 -> state.visibleGames.map(::gameItem)
++        1 -> state.recentGames.map(::gameItem)
++        else -> listOf(
++            XmbItem("Menu do emulador", "Pastas, BIOS, controles e gráficos") { onOpenMenu() },
++            XmbItem("Pesquisar jogo", state.query) { category = 0; onSearch() },
++            XmbItem("Atualizar biblioteca", "Procurar jogos novos") { viewModel.refresh() },
++            XmbItem("Trocar visual", "Voltar para grade, lista ou estante") { viewModel.toggleLayout() },
++        )
++    }.ifEmpty {
++        listOf(XmbItem("Nenhum jogo", "Toque para abrir o menu e escolher a pasta") { onOpenMenu() })
++    }
++
++    val selected = (if (category == 0) state.selectedIndex else otherIndex).coerceIn(0, items.lastIndex)
++
++    fun select(index: Int) {
++        val target = index.coerceIn(0, items.lastIndex)
++        if (category == 0) viewModel.setSelection(target) else otherIndex = target
++    }
++
++    fun changeCategory(delta: Int) {
++        val target = (category + delta).coerceIn(0, categories.lastIndex)
++        if (target != category) {
++            category = target
++            otherIndex = 0
++        }
++    }
++
++    // O controle físico passa por aqui enquanto esta tela está aberta.
++    SideEffect {
++        HomeInputController.setRecents(0) {}
++        HomeInputController.setSearchAction(false) {}
++        HomeInputController.setToolbarActions(emptyList())
++        HomeInputController.xmbMove = { dx, dy -> if (dx != 0) changeCategory(dx) else select(selected + dy) }
++        HomeInputController.xmbConfirm = { items[selected].action() }
++        HomeInputController.xmbMenu = { items[selected].game?.let(onGameMenu) }
++    }
++    DisposableEffect(Unit) {
++        onDispose {
++            HomeInputController.xmbMove = null
++            HomeInputController.xmbConfirm = null
++            HomeInputController.xmbMenu = null
++        }
++    }
++
++    val listState = rememberLazyListState()
++    LaunchedEffect(category, selected) { listState.animateScrollToItem(selected) }
++
++    BoxWithConstraints(
++        modifier
++            .fillMaxSize()
++            .windowInsetsPadding(WindowInsets.safeDrawing)
++            .pointerInput(Unit) {
++                var total = 0f
++                detectHorizontalDragGestures(
++                    onDragStart = { total = 0f },
++                    onDragEnd = {
++                        if (total < -80f) HomeInputController.xmbMove?.invoke(1, 0)
++                        if (total > 80f) HomeInputController.xmbMove?.invoke(-1, 0)
++                    },
++                ) { _, amount -> total += amount }
++            },
++    ) {
++        val slot = 92.dp
++        val anchor = maxWidth * 0.12f
++        val shift by animateDpAsState(anchor - slot * category, label = "categoria")
++
++        Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
++            Box(Modifier.fillMaxWidth().height(96.dp)) {
++                categories.forEachIndexed { index, (icon, name) ->
++                    val active = index == category
++                    val fade by animateFloatAsState(if (active) 1f else 0.45f, label = "brilho")
++                    Column(
++                        Modifier
++                            .offset(x = shift + slot * index)
++                            .width(slot)
++                            .alpha(fade)
++                            .clickable { category = index; otherIndex = 0 },
++                        horizontalAlignment = Alignment.CenterHorizontally,
++                    ) {
++                        Text(icon, color = Color.White, fontSize = if (active) 44.sp else 30.sp)
++                        Text(name, color = Color.White, fontSize = 13.sp)
++                    }
++                }
++            }
++            LazyColumn(
++                state = listState,
++                modifier = Modifier.weight(1f).fillMaxWidth(),
++                contentPadding = PaddingValues(start = anchor, end = 16.dp, bottom = 160.dp),
++            ) {
++                itemsIndexed(items) { index, item ->
++                    val active = index == selected
++                    Row(
++                        Modifier
++                            .fillMaxWidth()
++                            .alpha(if (active) 1f else 0.55f)
++                            .combinedClickable(
++                                // Primeiro toque seleciona, o segundo abre.
++                                onClick = { if (active) item.action() else select(index) },
++                                onLongClick = { item.game?.let(onGameMenu) },
++                            )
++                            .padding(vertical = 8.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                    ) {
++                        val width = if (active) 72.dp else 46.dp
++                        if (item.game != null) {
++                            GameCover(item.game, Modifier.width(width).height(width / 0.72f), cornerRadius = 6.dp, placeholderText = false)
++                        } else {
++                            Box(Modifier.size(width).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)))
++                        }
++                        Spacer(Modifier.width(16.dp))
++                        Column(Modifier.weight(1f)) {
++                            Text(
++                                item.title,
++                                color = Color.White,
++                                fontSize = if (active) 20.sp else 16.sp,
++                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
++                                maxLines = 2,
++                                overflow = TextOverflow.Ellipsis,
++                            )
++                            if (active && item.subtitle.isNotEmpty()) {
++                                Text(item.subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 2)
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
