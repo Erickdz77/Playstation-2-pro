@@ -474,6 +474,20 @@ index 384b779..7cd46f5 100644
                  videoView.start()
              }
              videoView.setOnCompletionListener { launchMainAndFinish() }
+diff --git a/platforms/android/app/src/main/java/com/armsx2/runtime/MainActivityRuntime.kt b/platforms/android/app/src/main/java/com/armsx2/runtime/MainActivityRuntime.kt
+index b45b729..af9d809 100644
+--- a/platforms/android/app/src/main/java/com/armsx2/runtime/MainActivityRuntime.kt
++++ b/platforms/android/app/src/main/java/com/armsx2/runtime/MainActivityRuntime.kt
+@@ -3168,7 +3168,8 @@ open class MainActivityRuntime : ComponentActivity() {
+             1 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+             2 -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+             3 -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+-            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
++            // PS2 PRO: o padrão é sempre deitado, no menu e dentro do jogo.
++            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+         }
+         // ★ Only ASSIGN when it actually changes. Writing requestedOrientation makes Android
+         // re-evaluate orientation even when the value is identical, and with the default
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
 index ffdace0..2762224 100644
 --- a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
