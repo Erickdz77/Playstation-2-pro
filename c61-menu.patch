@@ -629,10 +629,10 @@ index bb78a9e..029a8e1 100644
              }.getOrDefault(HomeSort.Title)
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
 new file mode 100644
-index 0000000..bdc5180
+index 0000000..1774da8
 --- /dev/null
 +++ b/platforms/android/app/src/main/java/com/armsx2/ui/home/XmbHome.kt
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,545 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +package com.armsx2.ui.home
 +
@@ -665,6 +665,13 @@ index 0000000..bdc5180
 +import androidx.compose.ui.unit.dp
 +import androidx.compose.ui.unit.sp
 +import com.armsx2.EnglishTitles
++import kotlinx.coroutines.launch
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.animation.core.tween
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.Animatable
 +import java.io.File
 +import coil.compose.AsyncImage
 +import androidx.compose.ui.platform.LocalContext
@@ -754,6 +761,17 @@ index 0000000..bdc5180
 +    }
 +    fun avatar(name: String): String = prefs.getString("xmb.avatar.$name", null) ?: "0"
 +    fun saveAvatar(key: String) { prefs.edit { putString("xmb.avatar.${current()}", key) } }
++    val welcomed: Boolean get() = prefs.getBoolean("xmb.welcomed", false)
++    fun finishWelcome() { prefs.edit { putBoolean("xmb.welcomed", true) } }
++    /** Primeiro usuário: não deixa o "Jogador 1" provisório na lista. */
++    fun createFirst(name: String, avatarKey: String) {
++        val clean = name.replace("\n", " ").trim().take(20)
++        if (clean.isEmpty()) return
++        if (prefs.getString("xmb.users", null) == null) {
++            prefs.edit { putString("xmb.users", clean); putString("xmb.user", clean) }
++        } else add(clean)
++        saveAvatar(avatarKey)
++    }
 +    fun saveColor(argb: Int) { prefs.edit { putInt("xmb.color.${current()}", argb) } }
 +}
 +
@@ -819,10 +837,121 @@ index 0000000..bdc5180
 +    add(XmbItem("Voltar", "") { done() })
 +}
 +
++/** Depois da configuração inicial: criar usuário (uma vez), animação de entrada e o menu. */
++@Composable
++internal fun XmbHome(
++    state: HomeUiState,
++    viewModel: HomeViewModel,
++    onOpenMenu: () -> Unit,
++    onSearch: () -> Unit,
++    onGameMenu: (GameInfo) -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    var stage by rememberSaveable { mutableIntStateOf(if (Users.welcomed) 2 else 0) }
++    when (stage) {
++        0 -> WelcomeUser(modifier) { stage = 1 }
++        1 -> SignInAnimation(modifier) { Users.finishWelcome(); stage = 2 }
++        else -> {
++            val fade = remember { Animatable(0f) }
++            LaunchedEffect(Unit) { fade.animateTo(1f, tween(700)) }
++            XmbMenu(state, viewModel, onOpenMenu, onSearch, onGameMenu, modifier.alpha(fade.value))
++        }
++    }
++}
++
++/** Enquanto uma destas telas está aberta, o controle físico é atendido por ela. */
++@Composable
++private fun WelcomeInput(move: (Int) -> Unit, confirm: () -> Unit) {
++    SideEffect {
++        HomeInputController.setRecents(0) {}
++        HomeInputController.setSearchAction(false) {}
++        HomeInputController.setToolbarActions(emptyList())
++        HomeInputController.xmbMove = { dx, _ -> move(dx) }
++        HomeInputController.xmbConfirm = confirm
++        HomeInputController.xmbMenu = {}
++    }
++    DisposableEffect(Unit) {
++        onDispose {
++            HomeInputController.xmbMove = null
++            HomeInputController.xmbConfirm = null
++            HomeInputController.xmbMenu = null
++        }
++    }
++}
++
++@Composable
++private fun WelcomeUser(modifier: Modifier, onCreated: () -> Unit) {
++    var avatar by rememberSaveable { mutableIntStateOf(0) }
++    val create = {
++        LibraryKeyboard.open("", placeholder = "Nome do usuário", onDone = { name ->
++            if (name.isNotBlank()) {
++                Users.createFirst(name, avatar.toString())
++                onCreated()
++            }
++        })
++    }
++    WelcomeInput(move = { avatar = (avatar + it).coerceIn(0, avatarPresets.lastIndex) }, confirm = create)
++    Column(
++        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
++        horizontalAlignment = Alignment.CenterHorizontally,
++        verticalArrangement = Arrangement.Center,
++    ) {
++        Text("Criar usuário", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light)
++        Text("Escolha um avatar", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp)
++        Spacer(Modifier.height(20.dp))
++        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
++            avatarPresets.indices.forEach { i ->
++                val active = i == avatar
++                Avatar(
++                    i.toString(),
++                    Modifier.padding(horizontal = 6.dp).size(if (active) 72.dp else 52.dp)
++                        .alpha(if (active) 1f else 0.55f).clickable { avatar = i },
++                )
++            }
++        }
++        Spacer(Modifier.height(24.dp))
++        Text(
++            "Digitar nome",
++            color = Color.White,
++            fontSize = 18.sp,
++            modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.22f))
++                .clickable { create() }.padding(horizontal = 32.dp, vertical = 12.dp),
++        )
++    }
++}
++
++/** O logo surge sobre as ondas, some, e o menu carrega. */
++@Composable
++private fun SignInAnimation(modifier: Modifier, onDone: () -> Unit) {
++    val alpha = remember { Animatable(0f) }
++    val scale = remember { Animatable(0.94f) }
++    WelcomeInput(move = {}, confirm = {})
++    LaunchedEffect(Unit) {
++        launch { scale.animateTo(1.04f, tween(3400, easing = LinearEasing)) }
++        delay(300)
++        alpha.animateTo(1f, tween(1100))
++        delay(1100)
++        alpha.animateTo(0f, tween(900))
++        onDone()
++    }
++    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
++        Image(
++            painterResource(R.drawable.ps2pro_logo),
++            contentDescription = "PS2 PRO",
++            modifier = Modifier.fillMaxWidth(0.42f).graphicsLayer {
++                this.alpha = alpha.value
++                scaleX = scale.value
++                scaleY = scale.value
++            },
++            contentScale = ContentScale.FillWidth,
++        )
++    }
++}
++
 +/** Menu inicial em cruz: categorias na horizontal, itens na vertical, sobre o fundo de ondas. */
 +@OptIn(ExperimentalFoundationApi::class)
 +@Composable
-+internal fun XmbHome(
++private fun XmbMenu(
 +    state: HomeUiState,
 +    viewModel: HomeViewModel,
 +    onOpenMenu: () -> Unit,
