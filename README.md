@@ -42,7 +42,7 @@ Este mod **não altera o núcleo de emulação** e não promete FPS maior que o 
 ## 🛠️ Como foi feito
 
 1. Parti do código aberto do ARMSX2, em uma versão fixa.
-2. As mudanças ficam no arquivo [`c61-menu.patch`](c61-menu.patch).
+2. As mudanças ficam no arquivo [`PS2-PRO.patch`](PS2-PRO.patch).
 3. O [GitHub Actions](.github/workflows/build.yml) aplica o patch e compila.
 4. Fiz tudo pelo celular, com a ajuda da IA **Claude**: eu dava as ideias e testava, ela escrevia o código.
 
