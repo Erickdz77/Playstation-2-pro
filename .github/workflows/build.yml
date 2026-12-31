@@ -1,4 +1,4 @@
-name: Gerar APK C61
+name: Gerar APK PS2 PRO
 on: workflow_dispatch
 
 jobs:
@@ -38,6 +38,6 @@ jobs:
             -Parmsx2.applicationId=com.armsx2.c61 "-Parmsx2.appLabel=PS2 PRO"
       - uses: actions/upload-artifact@v4
         with:
-          name: C61-PS2-apk
+          name: PS2-PRO-apk
           path: platforms/android/app/build/outputs/apk/github/release/*.apk
           if-no-files-found: error
