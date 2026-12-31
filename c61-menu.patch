@@ -488,6 +488,26 @@ index b45b729..af9d809 100644
          }
          // ★ Only ASSIGN when it actually changes. Writing requestedOrientation makes Android
          // re-evaluate orientation even when the value is identical, and with the default
+diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/common/ArmsComponents.kt b/platforms/android/app/src/main/java/com/armsx2/ui/common/ArmsComponents.kt
+index d12eb6b..4c3c90e 100644
+--- a/platforms/android/app/src/main/java/com/armsx2/ui/common/ArmsComponents.kt
++++ b/platforms/android/app/src/main/java/com/armsx2/ui/common/ArmsComponents.kt
+@@ -123,13 +123,13 @@ fun ArmsLogo(modifier: Modifier = Modifier, showWordmark: Boolean = true, iconSi
+         // corners don't show — matches the round hero render.
+         Image(
+             painter = painterResource(id = R.drawable.savetowerforeground),
+-            contentDescription = "ARMSX2",
++            contentDescription = "PS2 PRO",
+             modifier = Modifier.size(iconSize).clip(CircleShape),
+         )
+         if (showWordmark) {
+             Spacer(Modifier.width(12.dp))
+             Text(
+-                text = "ARMSX2",
++                text = "PS2 PRO",
+                 color = MaterialTheme.colorScheme.onSurface,
+                 style = MaterialTheme.typography.titleLarge,
+                 fontWeight = FontWeight.Black,
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt b/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
 index ffdace0..2762224 100644
 --- a/platforms/android/app/src/main/java/com/armsx2/ui/home/HomeScreen.kt
@@ -958,6 +978,50 @@ index 0000000..01f4fca
 +        }
 +    }
 +}
+diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2Screen.kt b/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2Screen.kt
+index 9386d1a..db07a04 100644
+--- a/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2Screen.kt
++++ b/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2Screen.kt
+@@ -1,5 +1,8 @@
+ package com.armsx2.ui.ps2
+ 
++import androidx.compose.ui.unit.dp
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.fillMaxWidth
+ import android.content.Context
+ import android.widget.Toast
+ import androidx.activity.compose.BackHandler
+@@ -93,6 +96,17 @@ fun Ps2Screen() {
+             )
+         }
+         Ps2Overlay(home, settings)
++        // Logo PS2 PRO no canto; é só imagem, não intercepta toques.
++        androidx.compose.foundation.Image(
++            painter = androidx.compose.ui.res.painterResource(com.armsx2.R.drawable.ps2pro_logo),
++            contentDescription = null,
++            modifier = Modifier
++                .align(androidx.compose.ui.Alignment.BottomEnd)
++                .fillMaxWidth(0.18f)
++                .padding(end = 24.dp, bottom = 20.dp),
++            contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
++            alpha = 0.85f,
++        )
+         Ps2Routes()
+     }
+ }
+diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2View.kt b/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2View.kt
+index d295764..842c635 100644
+--- a/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2View.kt
++++ b/platforms/android/app/src/main/java/com/armsx2/ui/ps2/Ps2View.kt
+@@ -1102,7 +1102,7 @@ internal class Ps2Scene(
+             else -> 0f
+         }
+         if (a <= 0f) return
+-        val text = "ARMSX2"
++        val text = "PS2 PRO"
+         val spacing = 2f
+         val w = f.width(text) + spacing * (text.length - 1)
+         // The BIOS's maker stands with its capitals on rows 216-236; the font's capitals sit on rows 10-31 of its cells.
 diff --git a/platforms/android/app/src/main/java/com/armsx2/ui/theme/Theme.kt b/platforms/android/app/src/main/java/com/armsx2/ui/theme/Theme.kt
 index 08f2e38..33298ef 100644
 --- a/platforms/android/app/src/main/java/com/armsx2/ui/theme/Theme.kt
